@@ -1,0 +1,209 @@
+---
+title: "NYPD Shooting Incident Data Analysis Project"
+author: "C.Le"
+date: "2025-03-15"
+output:
+  pdf_document: default
+  html_document: default
+---
+## Libraries used for this project
+- tidyverse
+- lubridate
+- ggplot2
+- dplyr
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Step 1 : Import library and read in data
+
+The dataset being used is from the NYPD shooting database from January 1, 2006 to December 31, 2023. ("https://data.cityofnewyork.us/api/views/833y-fsy8/rows.csv?accessType=DOWNLOAD")
+
+```{r read in data}
+# Install packages: ex: install.packages("tidyverse")
+# Loading necessary packages
+library(tidyverse)
+library(lubridate)
+library(ggplot2)
+library(dplyr)
+# Reading in URL
+url <- "https://data.cityofnewyork.us/api/views/833y-fsy8/rows.csv?accessType=DOWNLOAD"
+
+# Saving the dataset to a variable
+shooting_data <- read.csv(url)
+
+# Viewing the first few rows of the dataset
+head(shooting_data)
+
+```
+
+## Step 2 : Tidy data and remove columns not needed for my analysis  
+
+I'm removing columns not needed for my analysis, which are : INCIDENT_KEY, JURISDICTION_CODE, X_COORD_CD, Y_COORD_CD, Lon_Lat, 
+    LOC_OF_OCCUR_DESC, LOCATION_DESC, Longitude, Latitude and LOC_CLASSFCTN_DESC
+    
+```{r tidy_shooting_data}
+# Taking out columns not needed
+shooting_data <- shooting_data %>%
+  select(-c(
+    INCIDENT_KEY, JURISDICTION_CODE, X_COORD_CD, Y_COORD_CD, Lon_Lat, 
+    LOC_OF_OCCUR_DESC, LOC_CLASSFCTN_DESC
+  ))
+
+# Handling missing values and replacing "(null)" and empty strings with NA
+shooting_data <- shooting_data %>%
+  mutate(PERP_AGE_GROUP = na_if(PERP_AGE_GROUP, "(null)"),
+         PERP_AGE_GROUP = na_if(PERP_AGE_GROUP, ""),
+         VIC_AGE_GROUP = na_if(VIC_AGE_GROUP, "(null)"),
+         VIC_AGE_GROUP = na_if(VIC_AGE_GROUP, ""),
+         PERP_SEX = na_if(PERP_SEX, "(null)"),
+         PERP_SEX = na_if(PERP_SEX, ""),
+         PERP_RACE = na_if(PERP_RACE, "(null)"),
+         PERP_RACE = na_if(PERP_RACE, ""),
+         VIC_SEX = na_if(VIC_SEX, "(null)"),
+         VIC_SEX = na_if(VIC_SEX, ""),
+         VIC_RACE = na_if(VIC_RACE, "(null)"),
+         VIC_RACE = na_if(VIC_RACE, ""))
+
+# Tidying by selecting columns needed for analysis
+tidy_shooting_data <- shooting_data %>%
+  select(
+    OCCUR_DATE, OCCUR_TIME, BORO, STATISTICAL_MURDER_FLAG, PERP_AGE_GROUP, 
+    PERP_SEX, PERP_RACE, VIC_AGE_GROUP, VIC_SEX, VIC_RACE
+  )
+```
+
+I'm converting other columns to their appropriate data types before continuing. 
+
+* OCCUR_DATE needs to be a date type
+
+* OCCUR_TIME needs to be a character type
+
+* STATISTICAL_MURDER_FLAG needs be converted to logical type
+
+* BORO needs to be a factor (categorical variable)
+
+* PERP_AGE_GROUP needs to be a factor
+
+* PERP_SEX needs to be a factor
+
+```{r}
+# Convert columns to appropriate data types (important for analysis and plotting)
+tidy_shooting_data <- tidy_shooting_data %>%
+  mutate(
+    OCCUR_DATE = as.Date(OCCUR_DATE, format = "%m/%d/%Y"),  
+    OCCUR_TIME = as.character(OCCUR_TIME),
+    STATISTICAL_MURDER_FLAG = as.logical(STATISTICAL_MURDER_FLAG), 
+    BORO = factor(BORO), 
+    PERP_AGE_GROUP = factor(PERP_AGE_GROUP),  
+    PERP_SEX = factor(PERP_SEX) 
+  )
+
+# Summarizing data by date and borough
+summary_data <- tidy_shooting_data %>%
+  group_by(OCCUR_DATE, BORO) %>%
+  summarize(
+    total_shootings = n(), # counting number of shootings on each date per borough
+    total_murder = sum(STATISTICAL_MURDER_FLAG==TRUE, na.rm=TRUE), #Summing up number of murder flags per day
+    PERP_AGE_GROUP = as.factor(names(sort(table(PERP_AGE_GROUP), decreasing = TRUE))[1]),
+    PERP_SEX = as.factor(names(sort(table(PERP_SEX), decreasing = TRUE))[1]),
+    .groups = "drop"
+  )
+# View the summary data to check if the summary looks correct
+head(summary_data)
+```
+
+## Step 3: Add 2 Visualizations and 1 Model 
+
+### Visualization 1: Heatmap of Shootings by Borough
+
+** Research Question **
+
+1. How do the pattern of shooting incidents vary across the five boroughs over time from 1/1/2006 to 12/31/2023?
+
+    - Brooklyn has the highest overall concentration of shooting incidents, followed by the Bronx. 
+
+    - Staten Island is has the lowest concentration of shooting incidents in this time frame out of the five boroughs.
+
+    - Manhattan has increased concentration of shooting incidents since 2020.
+
+``` {r}
+# Using ggplot to create a heatmap 
+ggplot(summary_data, aes(x = OCCUR_DATE, y = BORO, fill = total_shootings)) +
+  geom_tile() +
+  scale_fill_gradient(low = "lightblue", high = "red") +
+  theme_minimal() +
+  labs(title = "Heatmap of Shootings by Borough Over Time (1/1/2006 - 12/31/2023)", x = "Date", y = "Borough", fill = "Shootings")
+```
+
+### Visualization 2: New York Shooting Incident Counts by Borough
+
+** Research Question **
+
+2. What boroughs have the highest shooting incident counts between 2006 and 2023?
+
+    - Brooklyn has the highest shooting incident count from 2006 to 2023 followed by the Bronx and Queens, respectively.
+    
+    - Staten Island has the lowest shooting incident count in the same time frame.
+
+```{r}
+g <- ggplot(summary_data, aes(x = BORO)) +
+  geom_bar() +
+  labs(title = "Shooting Incident Counts by Boroughs of New York City (1/1/2006 - 12/31/2023)",
+       x = "Borough",
+       y = "Shooting Incident Count") +
+  theme_minimal()
+g
+
+```
+
+
+### Model 1 - Poisson Regression Model 
+
+**Building a Poisson Regression Model to predict the total number of murders based on the following predictors: BORO, PERP_AGE_GROUP, and PERP_SEX**
+
+- **Borough Effects**
+  - Bronx is the reference borough (the borough being compared to the others). 
+  - Manhattan has a statistically significant negative association, suggesting it has a lower rate of murder incidents compared to the reference. 
+  - Brooklyn, Staten Island, and Queens are either not significant or show a small decrease.
+
+- **Perpetrator Age Group Effects**: 
+  - Reference group is 18-25. 
+  - Individuals aged 25-44 and 45-64 are more likely to commit murder compared to the reference.
+  - Individuals under 18 are less likely, and individuals above 65 have a slightly higher chance than the reference group.
+
+- **Perpetrator Sex Effects**: 
+  - Males are the reference group.
+  - Females are less likely to commit murders, while those of unknown sex are more likely.
+
+
+```{r}
+
+# Fit Poisson regression model for total_murder as a function of total_shootings
+poisson_model <- glm(total_murder ~ total_shootings + BORO + PERP_AGE_GROUP + PERP_SEX, 
+                     data = summary_data, family = "poisson")
+
+# Model summary
+summary(poisson_model)
+
+# Predictions from the model
+summary_data$predicted_murders_poisson <- predict(poisson_model, newdata = summary_data, type = "response")
+
+# Visualizing predicted vs. actual murders
+ggplot(summary_data, aes(x = total_shootings)) +
+  geom_point(aes(y = total_murder), color = "blue") +
+  geom_line(aes(y = predicted_murders_poisson), color = "red") +
+  labs(title = "Actual vs Predicted Murders Based on Shootings (Poisson Model)",
+       x = "Total Shootings", y = "Total Murders") +
+  theme_minimal()
+
+```
+
+
+## Step 4 : Identifying biases 
+
+When looking at shooting and murder rates of any city, one can often harbor biases against perpetrators of certain races, sexes, and boroughs. While there may be certain patterns seen in the data, we also need to consider that policing/profiling may also play a factor. Some boroughs that are more dense in black/brown populations or boroughs with low socioeconomic rates may be more heavily policed than others and some racial groups, thus potentially giving us data that may not be a true reflection of criminal activity. While the data shows us a pattern, it is also necessary to consider the external factors that may bias our results. Having a sister who lives in New York, I do harbor some personal biases against certain boroughs that are talked about as more dangerous than others, like Brooklyn or the Bronx. However, putting these preconceptions aside to analyze the data objectively is crucial for understanding/interpreting the data. 
+
+## Conclusion
+This analysis answers the question of which factors contribute most to the rate of shooting incidents in New York City. The results indicate that borough, age group, and sex of perpetrators have a significant effect on murder/shooting incidents.
