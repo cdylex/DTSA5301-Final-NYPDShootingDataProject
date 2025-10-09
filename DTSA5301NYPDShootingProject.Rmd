@@ -11,6 +11,7 @@ output:
 - lubridate
 - ggplot2
 - dplyr
+- readr
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
@@ -31,7 +32,7 @@ library(dplyr)
 url <- "https://data.cityofnewyork.us/api/views/833y-fsy8/rows.csv?accessType=DOWNLOAD"
 
 # Saving the dataset to a variable
-shooting_data <- read.csv(url)
+shooting_data <- read_csv(url)
 
 # Viewing the first few rows of the dataset
 head(shooting_data)
