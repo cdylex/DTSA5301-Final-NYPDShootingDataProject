@@ -28,6 +28,7 @@ library(tidyverse)
 library(lubridate)
 library(ggplot2)
 library(dplyr)
+library(readr)
 # Reading in URL
 url <- "https://data.cityofnewyork.us/api/views/833y-fsy8/rows.csv?accessType=DOWNLOAD"
 
